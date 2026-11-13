@@ -137,7 +137,7 @@ class MainActivity : Activity() {
                 toast("مجوز میکروفون فعاله.")
             } else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), permissionRequest)
         })
-        privacyCard.addView(text("🖥  اشتراک صفحه با اجازه رسمی اندروید شروع می‌شود. در این نسخه تصویر فقط در گوشی دریافت می‌شود و هنوز به هوش مصنوعی فرستاده نمی‌شود.", 12f, 0xFFDCEBFA.toInt()).apply {
+        privacyCard.addView(text("🖥  اشتراک صفحه با اجازه رسمی اندروید شروع می‌شود. پس از تأیید اندروید، وقتی گفت‌وگوی زنده وصل باشد، تصویر کم‌حجم صفحه برای تحلیل به هوش مصنوعی فرستاده می‌شود.", 12f, 0xFFDCEBFA.toInt()).apply {
             setPadding(0, dp(12), 0, dp(4))
         })
         privacyCard.addView(makeButton("👁  اجازه مشاهده صفحه بازی", false) { requestScreenCapture() })
@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             "• بازی رو انتخاب کن.\n" +
             "• پنجره شناور رو فعال کن و اجازه نمایش روی برنامه‌های دیگر رو بده.\n" +
             "• برای صحبت زنده، سرور HTTPS و رمز جفت‌سازی معتبر لازم داری.\n" +
-            "• برای دیدن صفحه، اجازه اندروید رو خودت تأیید کن؛ اشتراک رو هر زمان می‌تونی قطع کنی.\n" +
+            "• برای انتقال تصویر، اجازه اندروید رو خودت تأیید کن و گفت‌وگوی زنده رو وصل کن؛ هر زمان خواستی اشتراک رو قطع کن.\n" +
             "• این نسخه آزمایشی است؛ اتصال صوتی و ارسال تصویر باید روی گوشی واقعی تست شوند.",
             11f, 0xFFAFC4D8.toInt()
         ))
@@ -313,7 +313,7 @@ class MainActivity : Activity() {
                     putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
-                setStatus("اشتراک محلی صفحه فعاله؛ هنوز تصویری به هوش مصنوعی ارسال نمی‌شه.")
+                setStatus("اشتراک صفحه با اجازه تو فعاله؛ با وصل‌شدن گفت‌وگوی زنده، فریم‌ها برای تحلیل ارسال می‌شن.")
             } else toast("مجوز مشاهده صفحه داده نشد؛ بدون اجازه ادامه نمی‌دیم.")
         }
     }
