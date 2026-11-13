@@ -9,9 +9,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,6 +24,8 @@ class MainActivity : Activity() {
     private val permissionRequest = 4103
     private lateinit var status: TextView
     private lateinit var gameStatus: TextView
+    private lateinit var backendUrlInput: EditText
+    private lateinit var appTokenInput: EditText
     private var selectedGame = "Minecraft"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +81,22 @@ class MainActivity : Activity() {
         gameStatus.setPadding(0, dp(8), 0, 0)
         content.addView(gameStatus)
 
+        content.addView(sectionTitle("🔐 اتصال امن به داش امیر"))
+        content.addView(text("نشانی HTTPS سرور اختصاصی", 12f, 0xFFB7D5EA.toInt()))
+        backendUrlInput = editField("مثلاً https://your-server.example", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        backendUrlInput.setText(getPreferences(MODE_PRIVATE).getString("backend_url", ""))
+        content.addView(backendUrlInput)
+        content.addView(text("رمز جفت‌سازی برنامه (نه کلید OpenAI)", 12f, 0xFFB7D5EA.toInt()).apply {
+            setPadding(0, dp(10), 0, dp(2))
+        })
+        appTokenInput = editField("رمز خصوصی‌ای که روی سرور ساخته شده", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        appTokenInput.setText(getPreferences(MODE_PRIVATE).getString("app_access_token", ""))
+        content.addView(appTokenInput)
+        content.addView(makeButton("💾 ذخیره تنظیمات اتصال") { saveConnectionSettings() })
+        content.addView(text("کلید اصلی OpenAI را اینجا وارد نکن. برای ساخت و نگهداری سرور از یک بزرگ‌تر کمک بگیر.", 11f, 0xFFFFD18B.toInt()).apply {
+            setPadding(dp(4), dp(6), dp(4), 0)
+        })
+
         content.addView(sectionTitle("🎙️ ارتباط با هم‌تیمی"))
         status = text("وضعیت: آماده‌ی ورود به بازی", 13f, 0xFFD8E8F7.toInt())
         status.gravity = Gravity.CENTER
@@ -90,13 +109,12 @@ class MainActivity : Activity() {
             stopService(Intent(this, FloatingWidgetService::class.java))
             status.text = "وضعیت: هم‌تیمی از بازی خارج شد"
         })
-        content.addView(makeButton("🎧 گفت‌وگوی زنده و هم‌زمان") {
-            status.text = "وضعیت: اتصال گفت‌وگوی زنده در انتظار راه‌اندازی سرور امن است"
-            toast("این حالت یعنی شنیدن و پاسخ‌دادن هم‌زمان در لحظه؛ برای فعال‌شدن واقعی باید سرور امن هوش مصنوعی وصل شود.")
+        content.addView(makeButton("🎧 راهنمای گفت‌وگوی زنده") {
+            toast("بعد از تنظیم نشانی HTTPS و رمز جفت‌سازی سرور، پنجره شناور را باز کن و دسترسی صحبت کردن را روشن کن.")
         })
-        content.addView(makeButton("🎙 مجوز میکروفون و گفت‌وگوی پیوسته") {
+        content.addView(makeButton("🎙 مجوز میکروفون") {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "مجوز میکروفون فعاله؛ از پنجره شناور روشنش کن", Toast.LENGTH_LONG).show()
+                toast("مجوز میکروفون فعاله؛ از پنجره شناور روشنش کن.")
             } else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), permissionRequest)
         })
 
@@ -110,16 +128,16 @@ class MainActivity : Activity() {
         val info = text(
             "🎮 راهنمای مأموریت\n" +
                 "• پنجره‌ی کوچک را روی بازی جابه‌جا کن و هر وقت خواستی بازش کن.\n" +
-                "• با «دسترسی صحبت کردن» میکروفون را روشن کن؛ تا وقتی خودت خاموشش نکنی، برنامه تلاش می‌کند شنیدن را ادامه دهد.\n" +
-                "• گفت‌وگوی صوتی هوشمندِ واقعاً زنده و هم‌زمان (شنیدن و پاسخ‌دادن در لحظه) به سرور امن نیاز دارد؛ این نسخه هنوز به آن سرور وصل نیست و پاسخ‌های فعلی آزمایشی‌اند.\n" +
-                "• مشاهده‌ی صفحه فقط بعد از تأیید پنجره‌ی رسمی اندروید فعال می‌شود. هر زمان خواستی می‌توانی آن را قطع کنی.\n" +
-                "• هیچ کلید API یا رمز محرمانه‌ای را داخل برنامه یا چت وارد نکن.",
+                "• با «دسترسی صحبت کردن» کانال صوتی واقعی را روشن کن؛ برای خاموش‌کردنش همان دکمه را بزن.\n" +
+                "• برای اتصال باید سرور امن با HTTPS و رمز جفت‌سازی تنظیم شده باشد؛ هزینه API جدا از اشتراک ChatGPT است.\n" +
+                "• مشاهده‌ی صفحه فقط بعد از تأیید پنجره‌ی رسمی اندروید فعال می‌شود و فعلاً تصویر بازی به مدل ارسال نمی‌شود.\n" +
+                "• رمز جفت‌سازی را خصوصی نگه دار و کلید API را هیچ‌وقت داخل APK یا چت وارد نکن.",
             12f, 0xFFA9BCD0.toInt()
         )
         info.setPadding(dp(14), dp(14), dp(14), dp(14))
         info.background = cardBackground(0xFF101B2B.toInt(), 0xFF263D59.toInt())
         content.addView(info)
-        content.addView(text("MAHAN AI GAMING  •  BUILD 0.3.0", 10f, 0xFF66839F.toInt()).apply {
+        content.addView(text("MAHAN AI GAMING  •  BUILD 0.4.0", 10f, 0xFF66839F.toInt()).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(4))
         })
@@ -127,6 +145,36 @@ class MainActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll)
         setContentView(root)
+    }
+
+    private fun editField(hintText: String, type: Int) = EditText(this).apply {
+        hint = hintText
+        inputType = type
+        singleLine = true
+        textSize = 13f
+        setTextColor(0xFFEAF7FF.toInt())
+        setHintTextColor(0xFF8197AC.toInt())
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = cardBackground(0xFF101B2B.toInt(), 0xFF31516E.toInt())
+        layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(5) }
+    }
+
+    private fun saveConnectionSettings(): Boolean {
+        val url = backendUrlInput.text.toString().trim().trimEnd('/')
+        val token = appTokenInput.text.toString().trim()
+        if (url.isNotBlank()) {
+            val uri = Uri.parse(url)
+            if (uri.scheme != "https" && uri.host != "10.0.2.2" && uri.host != "127.0.0.1" && uri.host != "localhost") {
+                toast("برای امنیت، نشانی سرور باید HTTPS باشد.")
+                return false
+            }
+        }
+        getPreferences(MODE_PRIVATE).edit()
+            .putString("backend_url", url)
+            .putString("app_access_token", token)
+            .apply()
+        toast("تنظیمات اتصال روی همین گوشی ذخیره شد.")
+        return true
     }
 
     private fun selectGame(game: String) {
@@ -182,7 +230,12 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), permissionRequest)
             return
         }
-        val intent = Intent(this, FloatingWidgetService::class.java).putExtra(FloatingWidgetService.EXTRA_GAME, selectedGame)
+        if (!saveConnectionSettings()) return
+        val prefs = getPreferences(MODE_PRIVATE)
+        val intent = Intent(this, FloatingWidgetService::class.java)
+            .putExtra(FloatingWidgetService.EXTRA_GAME, selectedGame)
+            .putExtra(FloatingWidgetService.EXTRA_BACKEND_URL, prefs.getString("backend_url", ""))
+            .putExtra(FloatingWidgetService.EXTRA_APP_TOKEN, prefs.getString("app_access_token", ""))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         status.text = "وضعیت: هم‌تیمی شناور وارد بازی شد!"
     }
