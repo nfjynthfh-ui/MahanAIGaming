@@ -124,7 +124,10 @@ class RealtimeVoiceClient(
             override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) = Unit
         }
 
-        peer = factory?.createPeerConnection(PeerConnection.RTCConfiguration(emptyList()), observer)
+        val iceServers = listOf(
+            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+        )
+        peer = factory?.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), observer)
             ?: throw IllegalStateException("ساخت ارتباط WebRTC ناموفق بود")
         val createdSource = factory?.createAudioSource(MediaConstraints())
             ?: throw IllegalStateException("ساخت ورودی میکروفون ناموفق بود")
