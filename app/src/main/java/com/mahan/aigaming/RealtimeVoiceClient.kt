@@ -121,7 +121,9 @@ class RealtimeVoiceClient(
             override fun onRemoveStream(stream: MediaStream?) = Unit
             override fun onDataChannel(channel: DataChannel?) = Unit
             override fun onRenegotiationNeeded() = Unit
-            override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) = Unit
+            override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {
+                (receiver?.track() as? AudioTrack)?.setEnabled(true)
+            }
         }
 
         val iceServers = listOf(
@@ -241,8 +243,12 @@ class RealtimeVoiceClient(
     }
 
     private fun fail(message: String) {
-        postStatus(message)
-        stop()
+        main.post {
+            if (!stopped.get()) {
+                listener.onStatus(message)
+                stop()
+            }
+        }
     }
 
     private fun postStatus(message: String) = main.post {
