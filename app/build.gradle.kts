@@ -17,7 +17,12 @@ android {
         applicationId = "com.mahan.aigaming"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
+}
+
+dependencies {
+    implementation("io.github.webrtc-sdk:android:125.6422.07")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
