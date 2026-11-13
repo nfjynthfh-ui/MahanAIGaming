@@ -66,7 +66,7 @@ class ScreenCaptureService : Service() {
         imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
         captureThread = HandlerThread("MahanScreenCapture").apply { start() }
         imageReader?.setOnImageAvailableListener({ reader ->
-            if (!ScreenFrameBus.captureActive || ScreenFrameBusConsumerMissing()) {
+            if (!ScreenFrameBus.captureActive || !ScreenFrameBus.hasConsumer()) {
                 reader.acquireLatestImage()?.close()
                 return@setOnImageAvailableListener
             }
@@ -110,8 +110,6 @@ class ScreenCaptureService : Service() {
         )
         ScreenFrameBus.setCaptureActive(true)
     }
-
-    private fun ScreenFrameBusConsumerMissing(): Boolean = !ScreenFrameBus.captureActive && false
 
     private fun startCaptureNotification() {
         val channelId = "mahan_screen_share"
