@@ -3,7 +3,9 @@ package com.mahan.aigaming
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import org.json.JSONObject
+import org.json.JSONArray
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
@@ -20,6 +22,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -51,6 +54,11 @@ class RealtimeVoiceClient(
     private var localAudioTrack: AudioTrack? = null
     private var peer: PeerConnection? = null
     private var dataChannel: DataChannel? = null
+
+    init {
+        // Frames are supplied only by the user's explicitly approved Android screen-share session.
+        ScreenFrameBus.setConsumer { jpeg -> sendScreenFrame(jpeg) }
+    }
 
     fun start(backendUrl: String, appToken: String) {
         Thread {
@@ -220,6 +228,41 @@ class RealtimeVoiceClient(
         })
     }
 
+    private fun sendScreenFrame(jpeg: ByteArray) {
+        if (stopped.get()) return
+        val channel = dataChannel ?: return
+        if (channel.state() != DataChannel.State.OPEN || channel.bufferedAmount() > 512_000L) return
+        try {
+            val encoded = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+            val content = JSONArray()
+                .put(JSONObject()
+                    .put("type", "input_text")
+                    .put("text", "این تصویر فعلی صفحه بازی من است. کوتاه و فارسی بگو چه چیزی می‌بینی و اگر لازم است راهنمایی کن."))
+                .put(JSONObject()
+                    .put("type", "input_image")
+                    .put("image_url", "data:image/jpeg;base64,$encoded")
+                    .put("detail", "low"))
+            val itemEvent = JSONObject()
+                .put("type", "conversation.item.create")
+                .put("item", JSONObject()
+                    .put("type", "message")
+                    .put("role", "user")
+                    .put("content", content))
+            val sent = channel.send(DataChannel.Buffer(
+                ByteBuffer.wrap(itemEvent.toString().toByteArray(Charsets.UTF_8)), false
+            ))
+            if (!sent) return
+            val responseEvent = JSONObject()
+                .put("type", "response.create")
+                .put("response", JSONObject().put("output_modalities", JSONArray().put("audio")))
+            channel.send(DataChannel.Buffer(
+                ByteBuffer.wrap(responseEvent.toString().toByteArray(Charsets.UTF_8)), false
+            ))
+        } catch (_: Exception) {
+            // A dropped frame is harmless; the next approved frame can be sent.
+        }
+    }
+
     private fun handleEvent(raw: String) {
         try {
             val event = JSONObject(raw)
@@ -262,6 +305,7 @@ class RealtimeVoiceClient(
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         main.removeCallbacksAndMessages(null)
+        ScreenFrameBus.setConsumer(null)
         try { dataChannel?.unregisterObserver() } catch (_: Exception) { }
         try { dataChannel?.close() } catch (_: Exception) { }
         try { peer?.close() } catch (_: Exception) { }
