@@ -8,6 +8,11 @@ import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import java.io.ByteArrayOutputStream
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -24,6 +29,8 @@ class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private var captureThread: HandlerThread? = null
+    private var lastFrameAt = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startCaptureNotification()
@@ -57,12 +64,54 @@ class ScreenCaptureService : Service() {
         val height = metrics.heightPixels
         val density = metrics.densityDpi
         imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
+        captureThread = HandlerThread("MahanScreenCapture").apply { start() }
+        imageReader?.setOnImageAvailableListener({ reader ->
+            if (!ScreenFrameBus.captureActive || ScreenFrameBusConsumerMissing()) {
+                reader.acquireLatestImage()?.close()
+                return@setOnImageAvailableListener
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastFrameAt < 2_500L) {
+                reader.acquireLatestImage()?.close()
+                return@setOnImageAvailableListener
+            }
+            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            lastFrameAt = now
+            try {
+                val plane = image.planes.firstOrNull() ?: return@setOnImageAvailableListener
+                val pixelStride = plane.pixelStride
+                val rowPadding = plane.rowStride - pixelStride * image.width
+                val paddedWidth = image.width + rowPadding / pixelStride
+                val full = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+                full.copyPixelsFromBuffer(plane.buffer)
+                val cropped = Bitmap.createBitmap(full, 0, 0, image.width, image.height)
+                val scale = minOf(1f, 480f / maxOf(cropped.width, cropped.height))
+                val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+                    cropped, (cropped.width * scale).toInt().coerceAtLeast(1),
+                    (cropped.height * scale).toInt().coerceAtLeast(1), true
+                ) else cropped
+                val output = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 38, output)
+                ScreenFrameBus.publish(output.toByteArray())
+                output.close()
+                if (scaled !== cropped) scaled.recycle()
+                if (cropped !== full) cropped.recycle()
+                full.recycle()
+            } catch (_: Exception) {
+                // Ignore an occasional frame; the next frame will be attempted.
+            } finally {
+                image.close()
+            }
+        }, Handler(captureThread!!.looper))
         virtualDisplay = projection?.createVirtualDisplay(
             "MahanAIGamingScreenShare", width, height, density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface, null, null
         )
+        ScreenFrameBus.setCaptureActive(true)
     }
+
+    private fun ScreenFrameBusConsumerMissing(): Boolean = !ScreenFrameBus.captureActive && false
 
     private fun startCaptureNotification() {
         val channelId = "mahan_screen_share"
@@ -72,7 +121,7 @@ class ScreenCaptureService : Service() {
         }
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId).setContentTitle("اشتراک صفحه فعال است")
-                .setContentText("صفحه فقط در این نشست محلی دریافت می‌شود؛ هیچ تصویری ارسال نمی‌شود")
+                .setContentText("صفحه فقط با تأیید تو؛ در صورت اتصال زنده، فریم‌ها برای تحلیل فرستاده می‌شوند")
                 .setSmallIcon(android.R.drawable.ic_menu_view).build()
         } else {
             @Suppress("DEPRECATION")
@@ -85,7 +134,10 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         virtualDisplay?.release(); virtualDisplay = null
+        ScreenFrameBus.setCaptureActive(false)
+        imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close(); imageReader = null
+        captureThread?.quitSafely(); captureThread = null
         projection?.stop(); projection = null
         super.onDestroy()
     }
