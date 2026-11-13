@@ -35,11 +35,13 @@ class FloatingWidgetService : Service() {
     private var backendUrl = ""
     private var appToken = ""
     private var realtimeClient: RealtimeVoiceClient? = null
+    private var headerTitle: TextView? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         game = intent?.getStringExtra(EXTRA_GAME) ?: game
         backendUrl = intent?.getStringExtra(EXTRA_BACKEND_URL) ?: backendUrl
         appToken = intent?.getStringExtra(EXTRA_APP_TOKEN) ?: appToken
+        headerTitle?.text = "MAHAN AI  •  $game"
         return START_STICKY
     }
 
@@ -78,6 +80,7 @@ class FloatingWidgetService : Service() {
             gravity = Gravity.CENTER; setPadding(dp(8), 0, dp(4), 0)
             setOnClickListener { toggleCollapsed() }
         }
+        headerTitle = title
         header.addView(avatar); header.addView(title, LinearLayout.LayoutParams(0, -2, 1f)); header.addView(collapseButton)
         status = TextView(this).apply {
             text = "هم‌تیمی آماده‌ست! 🎮\nبرای شروع، دسترسی صحبت کردن رو روشن کن."
@@ -137,7 +140,14 @@ class FloatingWidgetService : Service() {
         realtimeClient?.stop()
         realtimeClient = RealtimeVoiceClient(this, object : RealtimeVoiceClient.Listener {
             override fun onStatus(message: String) {
-                if (listeningRequested) setStatus(message)
+                if (listeningRequested) {
+                    setStatus(message)
+                    if (message.startsWith("اتصال برقرار نشد") || message.contains("ناموفق بود") || message.contains("پاسخ مناسبی نداد")) {
+                        listeningRequested = false
+                        realtimeClient = null
+                        listenButton?.text = "🎙 دسترسی صحبت کردن: خاموش"
+                    }
+                }
             }
             override fun onTranscript(isAssistant: Boolean, text: String) {
                 if (!listeningRequested) return
@@ -182,6 +192,7 @@ class FloatingWidgetService : Service() {
         stopListening()
         widget?.let { windowManager.removeView(it) }
         widget = null
+        headerTitle = null
         super.onDestroy()
     }
 
