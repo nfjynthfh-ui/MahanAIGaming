@@ -90,7 +90,7 @@ class MainActivity : Activity() {
             stopService(Intent(this, FloatingWidgetService::class.java))
             status.text = "وضعیت: هم‌تیمی از بازی خارج شد"
         })
-        content.addView(makeButton("🎙 مجوز میکروفون و گفت‌وگوی پیوسته") {
+        content.addView(makeButton("🎧 گفت‌وگوی زنده و هم‌زمان") {\n            status.text = "وضعیت: اتصال گفت‌وگوی زنده در انتظار راه‌اندازی سرور امن است"\n            toast("این حالت یعنی شنیدن و پاسخ‌دادن هم‌زمان در لحظه؛ برای فعال‌شدن واقعی باید سرور امن هوش مصنوعی وصل شود.")\n        })\n        content.addView(makeButton("🎙 مجوز میکروفون و گفت‌وگوی پیوسته") {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(this, "مجوز میکروفون فعاله؛ از پنجره شناور روشنش کن", Toast.LENGTH_LONG).show()
             } else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), permissionRequest)
