@@ -22,8 +22,9 @@ import android.view.WindowManager
 
 /**
  * Starts only after Android's own screen-capture consent dialog returns RESULT_OK.
- * This starter keeps a user-visible capture session alive but deliberately does not
- * transmit frames. A secure AI backend and an explicit sharing UI are required first.
+ * Sends downscaled, throttled JPEG frames to the in-process Realtime client only
+ * while the user-approved capture session and live client are both active.
+ * Frames are not written to disk.
  */
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
