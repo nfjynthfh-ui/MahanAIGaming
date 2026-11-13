@@ -13,6 +13,8 @@ object ScreenFrameBus {
         consumer = value
     }
 
+    fun hasConsumer(): Boolean = consumer != null
+
     fun setCaptureActive(value: Boolean) {
         captureActive = value
     }
