@@ -148,6 +148,7 @@ class RealtimeVoiceClient(
     }
 
     private fun createOffer(clientSecret: String) {
+        activeClientSecret = clientSecret
         val connection = peer ?: throw IllegalStateException("ارتباط WebRTC آماده نیست")
         postStatus("🎙 میکروفون آماده شد؛ دارم به سرور هوش مصنوعی وصل می‌شم…")
         connection.createOffer(object : SdpObserver {
