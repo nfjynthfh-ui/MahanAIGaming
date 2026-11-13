@@ -102,7 +102,7 @@ class MainActivity : Activity() {
         selectGame(selectedGame)
 
         content.addView(sectionTitle("02  /  ورود به بازی"))
-        val playCard = card(0xFF101D30.toInt(), 0xFF24516D)
+        val playCard = card(0xFF101D30.toInt(), 0xFF24516D.toInt())
         playCard.addView(text("پنجره شناور رو روی بازی بیار و هر وقت خواستی با من حرف بزن.", 12f, 0xFFDCEBFA.toInt()))
         playCard.addView(makeButton("🚀  فعال‌کردن هم‌تیمی شناور", false) { startCompanion() })
         playCard.addView(makeButton("✕  بستن پنجره شناور", false) {
@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         content.addView(playCard)
 
         content.addView(sectionTitle("03  /  اتصال واقعی داش امیر"))
-        val connectionCard = card(0xFF101D30.toInt(), 0xFF24516D)
+        val connectionCard = card(0xFF101D30.toInt(), 0xFF24516D.toInt())
         connectionCard.addView(text("برای گفت‌وگوی صوتی زنده، سرور امن لازم است. کلید اصلی OpenAI فقط روی سرور می‌ماند.", 12f, 0xFFDCEBFA.toInt()))
         connectionCard.addView(text("نشانی HTTPS سرور", 11f, 0xFF8FCBE8.toInt()).apply { setPadding(0, dp(12), 0, dp(3)) })
         backendUrlInput = editField("https://your-secure-server.example")
@@ -130,7 +130,7 @@ class MainActivity : Activity() {
         content.addView(connectionCard)
 
         content.addView(sectionTitle("04  /  میکروفون و حریم خصوصی"))
-        val privacyCard = card(0xFF101D30.toInt(), 0xFF24516D)
+        val privacyCard = card(0xFF101D30.toInt(), 0xFF24516D.toInt())
         privacyCard.addView(text("🎙  میکروفون فقط وقتی روشن می‌شود که خودت در پنجره شناور دکمه «دسترسی صحبت کردن» را بزنی.", 12f, 0xFFDCEBFA.toInt()))
         privacyCard.addView(makeButton("🎤  بررسی مجوز میکروفون", false) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         content.addView(privacyCard)
 
         content.addView(sectionTitle("05  /  راهنمای سریع"))
-        val guide = card(0xFF0D1929.toInt(), 0xFF1D3C55)
+        val guide = card(0xFF0D1929.toInt(), 0xFF1D3C55.toInt())
         guide.addView(text(
             "• بازی رو انتخاب کن.\n" +
             "• پنجره شناور رو فعال کن و اجازه نمایش روی برنامه‌های دیگر رو بده.\n" +
