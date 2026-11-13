@@ -20,7 +20,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -92,12 +91,13 @@ class RealtimeVoiceClient(
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
         )
-        audioModule = JavaAudioDeviceModule.builder(appContext)
+        val createdAudioModule = JavaAudioDeviceModule.builder(appContext)
             .setUseHardwareAcousticEchoCanceler(true)
             .setUseHardwareNoiseSuppressor(true)
             .createAudioDeviceModule()
+        audioModule = createdAudioModule
         factory = PeerConnectionFactory.builder()
-            .setAudioDeviceModule(audioModule)
+            .setAudioDeviceModule(createdAudioModule)
             .createPeerConnectionFactory()
 
         val observer = object : PeerConnection.Observer {
@@ -126,10 +126,14 @@ class RealtimeVoiceClient(
 
         peer = factory?.createPeerConnection(PeerConnection.RTCConfiguration(emptyList()), observer)
             ?: throw IllegalStateException("ساخت ارتباط WebRTC ناموفق بود")
-        audioSource = factory?.createAudioSource(MediaConstraints())
-        localAudioTrack = factory?.createAudioTrack("mahan-microphone", audioSource)
-        localAudioTrack?.setEnabled(true)
-        peer?.addTrack(localAudioTrack, listOf("mahan-audio-stream"))
+        val createdSource = factory?.createAudioSource(MediaConstraints())
+            ?: throw IllegalStateException("ساخت ورودی میکروفون ناموفق بود")
+        audioSource = createdSource
+        val createdTrack = factory?.createAudioTrack("mahan-microphone", createdSource)
+            ?: throw IllegalStateException("ساخت ترک صوتی ناموفق بود")
+        localAudioTrack = createdTrack
+        createdTrack.setEnabled(true)
+        peer?.addTrack(createdTrack, listOf("mahan-audio-stream"))
         dataChannel = peer?.createDataChannel("oai-events", DataChannel.Init())
         dataChannel?.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previousAmount: Long) = Unit
