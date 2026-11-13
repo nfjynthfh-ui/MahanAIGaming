@@ -66,6 +66,7 @@ app.post("/v1/realtime/session", limiter, requireAppToken, async (_req, res) => 
           audio: {
             input: {
               noise_reduction: { type: "near_field" },
+              transcription: { model: "gpt-4o-mini-transcribe", language: "fa" },
               turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: true, interrupt_response: true }
             },
             output: { voice: process.env.OPENAI_REALTIME_VOICE || "marin" }
