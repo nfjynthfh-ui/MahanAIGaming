@@ -5,16 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -22,41 +16,37 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.Locale
 
-class FloatingWidgetService : Service(), TextToSpeech.OnInitListener {
-    companion object { const val EXTRA_GAME = "game_mode" }
+class FloatingWidgetService : Service() {
+    companion object {
+        const val EXTRA_GAME = "game_mode"
+        const val EXTRA_BACKEND_URL = "backend_url"
+        const val EXTRA_APP_TOKEN = "app_access_token"
+    }
+
     private lateinit var windowManager: WindowManager
-    private val handler = Handler(Looper.getMainLooper())
     private var widget: View? = null
     private var status: TextView? = null
     private var listenButton: TextView? = null
     private var details: LinearLayout? = null
-    private var recognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
     private var listeningRequested = false
     private var collapsed = false
-    private var ttsReady = false
     private var game = "Minecraft"
-    private lateinit var speechIntent: Intent
+    private var backendUrl = ""
+    private var appToken = ""
+    private var realtimeClient: RealtimeVoiceClient? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         game = intent?.getStringExtra(EXTRA_GAME) ?: game
+        backendUrl = intent?.getStringExtra(EXTRA_BACKEND_URL) ?: backendUrl
+        appToken = intent?.getStringExtra(EXTRA_APP_TOKEN) ?: appToken
         return START_STICKY
     }
 
     override fun onCreate() {
         super.onCreate()
         startAsForeground()
-        tts = TextToSpeech(this, this)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "هم‌تیمی‌ات داره گوش می‌ده؛ هر وقت خواستی صحبت کن")
-        }
         createWidget()
     }
 
@@ -133,123 +123,39 @@ class FloatingWidgetService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             setStatus("مجوز میکروفون خاموشه؛ از تنظیمات گوشی فعالش کن.")
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            setStatus("موتور تشخیص صدا روی این دستگاه در دسترس نیست.")
+        if (backendUrl.isBlank() || appToken.length < 32) {
+            setStatus("اول نشانی HTTPS سرور و رمز جفت‌سازی رو در صفحه اصلی ذخیره کن.")
             return
         }
         listeningRequested = true
         listenButton?.text = "⏹ دسترسی صحبت کردن: روشن"
-        setStatus("🎧 کانال صوتی فعاله؛ دارم به حرف‌هات گوش می‌دم…")
-        createRecognizerIfNeeded()
-        startRecognitionSession()
-    }
-
-    private fun createRecognizerIfNeeded() {
-        if (recognizer != null) return
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) {
-                    if (listeningRequested) setStatus("🟢 کانال صوتی فعاله؛ بگو قهرمان!")
-                }
-                override fun onBeginningOfSpeech() { if (listeningRequested) setStatus("🎙 صدات رسید؛ دارم گوش می‌دم…") }
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() {
-                    if (listeningRequested) setStatus("⚡ دارم حرفت رو پردازش می‌کنم…")
-                }
-                override fun onError(error: Int) {
-                    if (!listeningRequested) return
-                    setStatus("🔄 ارتباط صوتی لحظه‌ای مکث کرد؛ دوباره وصل می‌شم…")
-                    scheduleRecognitionRestart(1000)
-                }
-                override fun onResults(results: android.os.Bundle?) {
-                    if (!listeningRequested) return
-                    val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    if (words.isBlank()) {
-                        setStatus("صدات واضح نبود؛ دوباره بگو.")
-                        scheduleRecognitionRestart(500)
-                    } else {
-                        answerLocally(words)
-                    }
-                }
-                override fun onPartialResults(partialResults: android.os.Bundle?) {
-                    val liveText = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (listeningRequested && !liveText.isNullOrBlank()) setStatus("🎧 دارم می‌شنوم: $liveText")
-                }
-                override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-            })
-        }
-    }
-
-    private fun startRecognitionSession() {
-        if (!listeningRequested) return
-        try {
-            createRecognizerIfNeeded()
-            recognizer?.startListening(speechIntent)
-        } catch (_: Exception) {
-            scheduleRecognitionRestart(1200)
-        }
-    }
-
-    private fun scheduleRecognitionRestart(delayMs: Long) {
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({
-            if (listeningRequested) {
-                try { recognizer?.cancel() } catch (_: Exception) { }
-                startRecognitionSession()
+        setStatus("🔐 دارم کانال امن داش امیر رو آماده می‌کنم…")
+        realtimeClient?.stop()
+        realtimeClient = RealtimeVoiceClient(this, object : RealtimeVoiceClient.Listener {
+            override fun onStatus(message: String) {
+                if (listeningRequested) setStatus(message)
             }
-        }, delayMs)
+            override fun onTranscript(isAssistant: Boolean, text: String) {
+                if (!listeningRequested) return
+                setStatus(if (isAssistant) "😎 داش امیر: $text" else "🎙 تو: $text")
+            }
+        })
+        realtimeClient?.start(backendUrl, appToken)
     }
 
     private fun stopListening() {
         listeningRequested = false
-        handler.removeCallbacksAndMessages(null)
-        try { recognizer?.cancel() } catch (_: Exception) { }
+        realtimeClient?.stop()
+        realtimeClient = null
         listenButton?.text = "🎙 دسترسی صحبت کردن: خاموش"
-        setStatus("🔴 کانال صوتی خاموش شد؛ هر وقت خواستی دوباره روشنش کن.")
-    }
-
-    private fun answerLocally(input: String) {
-        val normalized = input.lowercase(Locale("fa", "IR"))
-        val reply = when {
-            normalized.contains("سلام") -> "سلام قهرمان! لابی آماده‌ست؛ بریم برای برد؟"
-            normalized.contains("ماین") || normalized.contains("minecraft") -> "برای ماینکرافت آماده‌ام! بگو توی بقا، بدوارز یا ساخت‌وساز چه کمکی می‌خوای."
-            normalized.contains("کالاف") || normalized.contains("کال آف") || normalized.contains("call of duty") -> "بزن بریم کالاف! برای لوداوت، تنظیمات یا تاکتیک بازی کمکت می‌کنم."
-            normalized.contains("خوبی") -> "من فول شارژم رفیق! آماده‌ی راند بعدی‌ام."
-            normalized.contains("خداحافظ") -> "فعلاً قهرمان؛ GG و تا راند بعد!"
-            else -> "پیامت رسید: $input\nاین نسخه هنوز به مغز هوش مصنوعی آنلاین وصل نیست؛ اتصال گفت‌وگوی زنده باید از سرور امن فعال بشه."
-        }
-        setStatus("🗣 تو: $input\n\n🤖 هم‌تیمی: $reply")
-        speak(reply)
+        setStatus("🔴 گفت‌وگوی زنده خاموش شد؛ هر وقت خواستی دوباره روشنش کن.")
     }
 
     private fun setStatus(value: String) { status?.text = value }
-
-    private fun speak(value: String) {
-        if (ttsReady) tts?.speak(value, TextToSpeech.QUEUE_FLUSH, null, "mahan_reply")
-        else if (listeningRequested) scheduleRecognitionRestart(900)
-    }
-
-    override fun onInit(statusCode: Int) {
-        ttsReady = statusCode == TextToSpeech.SUCCESS
-        if (ttsReady) {
-            tts?.language = Locale("fa", "IR")
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) {
-                    if (listeningRequested) handler.post { scheduleRecognitionRestart(350) }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    if (listeningRequested) handler.post { scheduleRecognitionRestart(500) }
-                }
-            })
-        }
-    }
 
     private fun startAsForeground() {
         val channelId = "mahan_ai_gaming_overlay"
@@ -274,8 +180,6 @@ class FloatingWidgetService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopListening()
-        recognizer?.destroy(); recognizer = null
-        tts?.stop(); tts?.shutdown(); tts = null
         widget?.let { windowManager.removeView(it) }
         widget = null
         super.onDestroy()
