@@ -67,12 +67,32 @@ download_failures = 0
 
 
 def fetch_json(params):
-    response = session.get(API, params=params, timeout=(20, 60))
-    response.raise_for_status()
-    payload = response.json()
-    if "error" in payload:
-        raise RuntimeError("Wikimedia API error: " + str(payload["error"]))
-    return payload
+    # Wikimedia sometimes returns a temporary search-busy JSON error with HTTP 200.
+    # Retry those API-level errors as well as network/HTTP failures.
+    params = dict(params)
+    params.setdefault("maxlag", 5)
+    last_error = None
+    for attempt in range(10):
+        try:
+            response = session.get(API, params=params, timeout=(20, 90))
+            response.raise_for_status()
+            payload = response.json()
+            error = payload.get("error")
+            if not error:
+                return payload
+            code = str(error.get("code", ""))
+            if code not in (
+                "cirrussearch-too-busy-error", "maxlag", "ratelimited",
+                "readonly", "internal_api_error_DBConnectionError"
+            ):
+                raise RuntimeError("Wikimedia API error: " + str(error))
+            last_error = RuntimeError("Temporary Wikimedia API error: " + str(error))
+        except (requests.RequestException, ValueError) as exc:
+            last_error = exc
+        delay = min(60, 3 * (2 ** attempt))
+        print(f"Wikimedia API temporarily unavailable; retry {attempt + 1}/10 in {delay}s", flush=True)
+        time.sleep(delay)
+    raise RuntimeError(f"Wikimedia API did not recover after 10 retries: {last_error}")
 
 
 for query in QUERIES:
