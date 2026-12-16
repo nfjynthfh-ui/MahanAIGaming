@@ -1,6 +1,8 @@
 import io, json, re, time
 from pathlib import Path
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from PIL import Image
 
 API = "https://commons.wikimedia.org/w/api.php"
@@ -9,6 +11,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "FlowerGramOfflineApp/1.1 (offline flower gallery; contact: project maintainer)"}
 session = requests.Session()
 session.headers.update(HEADERS)
+retry = Retry(total=6, connect=6, read=6, status=6, backoff_factor=2, status_forcelist=(429, 500, 502, 503, 504), allowed_methods=("GET",), respect_retry_after_header=True)
+session.mount("https://", HTTPAdapter(max_retries=retry))
 
 def clean(value):
     return re.sub(r"<[^>]+>", "", str(value or "")).strip()
@@ -47,7 +51,7 @@ for query in queries:
                 continue
             info_response = session.get(API, params={
                 "action": "query", "format": "json", "prop": "imageinfo",
-                "iiprop": "url|extmetadata", "iiurlwidth": 1600,
+                "iiprop": "url|extmetadata", "iiurlwidth": 1000,
                 "titles": "|".join(batch)
             }, timeout=45)
             info_response.raise_for_status()
@@ -63,8 +67,9 @@ for query in queries:
                 if not url:
                     continue
                 try:
-                    image_response = session.get(url, timeout=45)
+                    image_response = session.get(url, timeout=60)
                     image_response.raise_for_status()
+                    time.sleep(0.7)
                     if len(image_response.content) < 12000:
                         continue
                     image = Image.open(io.BytesIO(image_response.content)).convert("RGB")
@@ -93,7 +98,7 @@ for query in queries:
         break
 
 if len(records) != 150:
-    raise SystemExit(f"Only {len(records)} openly licensed flower photos were downloaded; refusing to publish an incomplete gallery.")
+    raise SystemExit(f"Only {len(records)} openly licensed flower photos were downloaded after automatic retry; refusing to publish an incomplete gallery.")
 
 credits = Path("app/src/main/assets/flower_credits.json")
 credits.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
